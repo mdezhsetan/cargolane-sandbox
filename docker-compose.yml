@@ -1,0 +1,79 @@
+# CargoLane sandbox: everything you need to test the CargoLane logistics platform locally.
+# Start:  docker compose up -d        Stop: docker compose down        Wipe all data: docker compose down -v
+name: cargolane
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: cargolane
+      POSTGRES_USER: cargolane
+      POSTGRES_PASSWORD: cargolane
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cargolane -d cargolane"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "8025:8025"
+    restart: unless-stopped
+
+  api:
+    image: ghcr.io/mdezhsetan/cargolane-api:${CARGOLANE_VERSION:-latest}
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/cargolane
+      DB_USER: cargolane
+      DB_PASSWORD: cargolane
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      PUBLIC_URL: http://localhost:3000
+      TEST_SUPPORT_ENABLED: "true"
+      CARRIER_SIMULATOR: ${CARRIER_SIMULATOR:-off}
+      FEATURE_RATES: ${FEATURE_RATES:-false}
+      FEATURE_TRACKING: ${FEATURE_TRACKING:-false}
+      FEATURE_WAREHOUSE: ${FEATURE_WAREHOUSE:-false}
+      FEATURE_FLEET: ${FEATURE_FLEET:-false}
+      FEATURE_INVOICING: ${FEATURE_INVOICING:-false}
+      FEATURE_REPORTS: ${FEATURE_REPORTS:-false}
+      FEATURE_WEBHOOKS: ${FEATURE_WEBHOOKS:-false}
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+  web:
+    image: ghcr.io/mdezhsetan/cargolane-web:${CARGOLANE_VERSION:-latest}
+    depends_on:
+      - api
+    ports:
+      - "3000:80"
+    restart: unless-stopped
+
+  webhook-inbox:
+    image: ghcr.io/mdezhsetan/cargolane-webhook-inbox:${CARGOLANE_VERSION:-latest}
+    ports:
+      - "8090:8090"
+    restart: unless-stopped
+
+  adminer:
+    image: adminer:latest
+    environment:
+      ADMINER_DEFAULT_SERVER: db
+    ports:
+      - "8081:8080"
+    restart: unless-stopped
+
+volumes:
+  db-data:
